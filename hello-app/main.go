@@ -1,46 +1,66 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
-	"fmt"
-	"io"
 	"net/http"
+	"os"
 
 	"go.uber.org/zap"
 )
 
-// main collects input flags, initalizes the logger and starts the http listener
-func main() {
-	// input flags
-	portPtr := flag.String("port", "8080", "listen port")
-	interfacePtr := flag.String("interface", "0.0.0.0", "listen interface")
-
-	flag.Parse()
-
-	// logger init
-	logger, _ := zap.NewProduction()
-	defer logger.Sync()
-
-	logger.Info("starting http listener")
-	http.HandleFunc("/", helloHandler)
-	err := http.ListenAndServe(*interfacePtr+":"+*portPtr, nil)
-	if err != nil {
-		logger.Error("can't start http listener",
-			zap.Error(err))
-	}
-
+type Response struct {
+	Message  string `json:"message"`
+	Hostname string `json:"hostname"`
+	Stage    string `json:"stage"`
+	Version  string `json:"version"`
 }
 
-// helloHandler accepts GET requests and returns "Hello there"
-func helloHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	_, err := io.WriteString(w, fmt.Sprint("Hello there"))
+func main() {
+	port := flag.String("port", "8080", "listen port")
+	listenInterface := flag.String("interface", "0.0.0.0", "listen interface")
+	stage := flag.String("stage", "unknown", "tutorial stage")
+	version := flag.String("version", "v0.1.0", "app version")
+	flag.Parse()
+
+	logger, err := zap.NewProduction()
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
+		panic("failed to initialize logger: " + err.Error())
 	}
-	return
+	defer logger.Sync()
+
+	hostname, err := os.Hostname()
+	if err != nil {
+		logger.Warn("could not get hostname",
+			zap.Error(err))
+		hostname = "unknown"
+	}
+
+	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+
+		resp := Response{
+			Message:  "Hello from the 5 Stages of Kubernetes!",
+			Hostname: hostname,
+			Stage:    *stage,
+			Version:  *version,
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	})
+
+	addr := *listenInterface + ":" + *port
+	logger.Info("starting http listener",
+		zap.String("addr", addr),
+		zap.String("stage", *stage),
+		zap.String("version", *version))
+
+	if err := http.ListenAndServe(addr, nil); err != nil {
+		logger.Fatal("can't start http listener",
+			zap.Error(err))
+	}
 }

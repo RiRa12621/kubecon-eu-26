@@ -1,0 +1,10 @@
+apiVersion: k0smotron.io/v1beta1
+kind: JoinTokenRequest
+metadata:
+  name: my-token
+  namespace: k0smotron
+spec:
+  clusterRef:
+    name: stage-4
+    namespace: k0smotron
+  expiry: 1h
